@@ -1,0 +1,21 @@
+name: docker-ch7-beats
+on:
+  workflow_dispatch:
+jobs:
+  beats:
+    runs-on: ubuntu-latest
+    steps:
+      - name: "C7 name the thing: registry, repository, tag"
+        run: |
+          echo "image reference: debian:12-slim"
+          docker pull debian:12-slim
+      - name: "C7 a second image that shares layers"
+        run: |
+          echo "image reference: debian:12"
+          docker pull debian:12
+      - name: "C7 the layers inside one image"
+        run: |
+          docker history debian:12-slim --format 'table {{.ID}}\t{{.Size}}\t{{.CreatedBy}}' | head -8
+      - name: "C7 what is on the machine now"
+        run: |
+          docker images --format 'table {{.Repository}}\t{{.Tag}}\t{{.ID}}\t{{.Size}}' | head -8
