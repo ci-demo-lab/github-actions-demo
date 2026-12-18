@@ -1,0 +1,17 @@
+name: docker-ch3-beats
+on:
+  workflow_dispatch:
+jobs:
+  beats:
+    runs-on: ubuntu-latest
+    steps:
+      - name: "C3 the kernel, outside and inside"
+        run: |
+          docker pull -q alpine
+          echo "host:      $(uname -r)"
+          echo "container: $(docker run --rm alpine uname -r)"
+      - name: "C3 how long a container takes to start"
+        run: |
+          for i in 1 2 3; do
+            /usr/bin/time -f "start %e s" docker run --rm alpine true
+          done
