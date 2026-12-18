@@ -1,0 +1,26 @@
+name: docker-ch6-beats
+on:
+  workflow_dispatch:
+jobs:
+  beats:
+    runs-on: ubuntu-latest
+    steps:
+      - name: "C6 one image, three containers"
+        run: |
+          docker pull -q alpine
+          docker run -d --name web-1 alpine sleep 60
+          docker run -d --name web-2 alpine sleep 60
+          docker run --name done-1 alpine true
+      - name: "C6 what exists"
+        run: |
+          echo "--- docker ps -a ---"
+          docker ps -a --format 'table {{.ID}}\t{{.Image}}\t{{.Status}}\t{{.Names}}'
+      - name: "C6 how many images are there"
+        run: |
+          echo "--- docker images alpine ---"
+          docker images alpine --format 'table {{.ID}}\t{{.Repository}}\t{{.Tag}}\t{{.Size}}'
+      - name: "C6 every container points at the same image"
+        run: |
+          for c in web-1 web-2 done-1; do
+            echo "$c -> $(docker inspect --format '{{.Image}}' $c)"
+          done
