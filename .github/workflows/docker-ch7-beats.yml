@@ -1,0 +1,20 @@
+name: docker-ch7-beats
+on:
+  workflow_dispatch:
+jobs:
+  beats:
+    runs-on: ubuntu-latest
+    steps:
+      - name: "C7 pull two images, one built on the other"
+        run: |
+          docker pull -q nginx:alpine
+          VER=$(docker run --rm nginx:alpine cat /etc/alpine-release)
+          echo "base inside nginx:alpine -> alpine:$VER"
+          echo "VER=$VER" >> $GITHUB_ENV
+          docker pull -q alpine:$VER
+      - name: "C7 the layers of each image, by digest"
+        run: |
+          echo "--- nginx:alpine ---"
+          docker inspect --format '{{range .RootFS.Layers}}{{println .}}{{end}}' nginx:alpine
+          echo "--- alpine:${VER} ---"
+          docker inspect --format '{{range .RootFS.Layers}}{{println .}}{{end}}' alpine:${VER}
