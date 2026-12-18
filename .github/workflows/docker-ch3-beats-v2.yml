@@ -1,0 +1,33 @@
+name: docker-ch3-beats
+on:
+  workflow_dispatch:
+jobs:
+  beats:
+    runs-on: ubuntu-latest
+    steps:
+      - name: "B0 pull the image first"
+        run: docker pull -q alpine
+      - name: "B1 same kernel, one step"
+        run: |
+          echo "host:      $(uname -r)"
+          echo "container: $(docker run --rm alpine uname -r)"
+      - name: "B2 hostname, one step"
+        run: |
+          echo "host:      $(hostname)"
+          echo "container: $(docker run --rm alpine hostname)"
+      - name: "B3 our own process on the host"
+        run: |
+          sleep 300 &
+          sleep 1
+          echo "host:"
+          ps -o pid,comm | grep -E 'PID|sleep'
+          echo "container:"
+          docker run --rm alpine ps -o pid,comm
+      - name: "B4 docker diff"
+        run: |
+          cid=$(docker run -d alpine sh -c 'echo hi > /tmp/newfile; sleep 20')
+          docker diff "$cid"
+      - name: "B5 disk"
+        run: |
+          docker images alpine
+          docker system df --format '{{.Type}}  {{.Size}}  {{.Reclaimable}}'
