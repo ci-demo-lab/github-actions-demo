@@ -1,0 +1,29 @@
+name: docker-ch8-beats
+on:
+  workflow_dispatch:
+jobs:
+  beats:
+    runs-on: ubuntu-latest
+    steps:
+      - name: "C8 hostname, outside and inside"
+        run: |
+          docker pull -q alpine
+          echo "host:      $(hostname)"
+          echo "container: $(docker run --rm alpine hostname)"
+      - name: "C8 our own process on the host, then the container"
+        run: |
+          sleep 300 &
+          sleep 1
+          echo "host:"
+          ps -o pid,comm | grep -E 'PID|sleep'
+          echo "container:"
+          docker run --rm alpine ps -o pid,comm
+      - name: "C8 its own filesystem"
+        run: |
+          cid=$(docker run -d --name scratch alpine sh -c 'echo hello > /tmp/mine; sleep 20')
+          echo "what changed inside the container:"
+          docker diff "$cid"
+          echo "does the host have that file?"
+          ls -l /tmp/mine 2>&1 || true
+          echo "what the container can see in /tmp:"
+          docker exec "$cid" ls /tmp
