@@ -1,0 +1,14 @@
+name: docker-ch4-beats
+on:
+  workflow_dispatch:
+jobs:
+  beats:
+    runs-on: ubuntu-latest
+    steps:
+      - name: "C4 docker run hello-world"
+        run: docker run hello-world
+      - name: "C4b it exits, and with what code"
+        run: |
+          docker run hello-world > /dev/null
+          echo "exit code: $?"
+          docker ps -a --format 'table {{.Names}}\t{{.Image}}\t{{.Status}}'
