@@ -1,0 +1,30 @@
+name: docker-ch7-beats
+on:
+  workflow_dispatch:
+jobs:
+  beats:
+    runs-on: ubuntu-latest
+    steps:
+      - name: "C7 the same reference twice"
+        run: |
+          echo "reference: alpine:latest"
+          docker pull alpine
+          echo "the same reference again:"
+          docker pull alpine
+      - name: "C7 an image built on alpine, and which alpine it used"
+        run: |
+          docker pull -q nginx:alpine
+          VER=$(docker run --rm nginx:alpine cat /etc/alpine-release)
+          echo "base inside nginx:alpine -> alpine:$VER"
+          echo "VER=$VER" >> $GITHUB_ENV
+          echo "reference: alpine:$VER"
+          docker pull alpine:$VER
+      - name: "C7 the layers of each, by digest"
+        run: |
+          echo "--- nginx:alpine ---"
+          docker inspect --format '{{range .RootFS.Layers}}{{println .}}{{end}}' nginx:alpine
+          echo "--- alpine:${VER} ---"
+          docker inspect --format '{{range .RootFS.Layers}}{{println .}}{{end}}' alpine:${VER}
+      - name: "C7 what is inside one image"
+        run: |
+          docker history alpine:${VER} --format 'table {{.ID}}\t{{.Size}}\t{{.CreatedBy}}'
