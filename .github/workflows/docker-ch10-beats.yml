@@ -1,0 +1,32 @@
+name: docker-ch10-beats
+on:
+  workflow_dispatch:
+jobs:
+  beats:
+    runs-on: ubuntu-latest
+    steps:
+      - name: "C10 stopped containers stay on disk, and they accumulate"
+        run: |
+          docker pull -q alpine
+          docker rm -f $(docker ps -aq) 2>/dev/null || true
+          for i in 1 2 3 4 5 6; do docker run --name old-$i alpine true; done
+          docker ps -a --format 'table {{.ID}}\t{{.Status}}\t{{.Names}}'
+          echo "--- Containers row before ---"
+          docker system df --format '{{.Type}}  {{.Size}}' | grep Containers
+      - name: "C10 cleanup"
+        run: |
+          echo y | docker system prune
+          echo "--- Containers row after ---"
+          docker system df --format '{{.Type}}  {{.Size}}' | grep Containers
+          docker ps -a --format 'table {{.ID}}\t{{.Status}}\t{{.Names}}'
+      - name: "C10 data in a container dies with it"
+        run: |
+          set +e
+          docker run --name keep alpine sh -c 'echo important > /data.txt; ls -l /data.txt'
+          docker rm -f keep
+          echo "--- a new container from the same image ---"
+          docker run --rm alpine ls -l /data.txt
+          echo "--- where data is supposed to live ---"
+          docker volume create demo-vol
+          docker run --rm -v demo-vol:/data alpine sh -c 'echo important > /data/file; ls -l /data'
+          docker run --rm -v demo-vol:/data alpine cat /data/file
