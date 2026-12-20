@@ -1,0 +1,28 @@
+name: short-port-in-use
+on:
+  workflow_dispatch:
+jobs:
+  beats:
+    runs-on: ubuntu-latest
+    steps:
+      - name: "start something on port 3000"
+        run: |
+          python3 -m http.server 3000 >/dev/null 2>&1 &
+          sleep 2
+          echo "--- trying to start it again ---"
+          set +e
+          python3 -m http.server 3000 2>&1 | head -3
+      - name: "who holds the port"
+        run: |
+          echo "--- ss ---"
+          sudo ss -ltnp 'sport = :3000'
+          echo "--- lsof ---"
+          sudo lsof -i :3000 -sTCP:LISTEN
+      - name: "and the fix"
+        run: |
+          pid=$(sudo ss -ltnp 'sport = :3000' | grep -o 'pid=[0-9]*' | head -1 | cut -d= -f2)
+          echo "holder pid: $pid"
+          sudo kill "$pid"
+          sleep 1
+          echo "--- port after kill ---"
+          sudo ss -ltn 'sport = :3000' || true
