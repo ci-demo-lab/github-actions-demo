@@ -1,0 +1,49 @@
+name: docker2-lab5
+on:
+  workflow_dispatch:
+jobs:
+  lab:
+    runs-on: ubuntu-latest
+    steps:
+      - name: "setup the app and the Dockerfile"
+        run: |
+          mkdir -p app
+          cd app
+          cat > package.json <<'JSON'
+          {"name":"my-api","version":"1.0.0","main":"app.js"}
+          JSON
+          cat > app.js <<'JS'
+          const http = require("http");
+          const port = 3000;
+          http.createServer((req, res) => {
+            res.writeHead(200, {"Content-Type": "text/plain"});
+            res.end("hello from my image\n");
+          }).listen(port, () => console.log("listening on " + port));
+          JS
+          cat > Dockerfile <<'DOCKER'
+          FROM node:20-alpine
+          WORKDIR /app
+          COPY package.json .
+          RUN npm install
+          COPY app.js .
+          EXPOSE 3000
+          CMD ["node", "app.js"]
+          DOCKER
+          docker build -t my-api:1.0 .
+      - name: "ch9 no port published"
+        run: |
+          echo "=== SECTION ch9-run-noport ==="
+          docker run -d --name nop my-api:1.0
+          sleep 3
+          echo "=== SECTION ch9-ps-noport ==="
+          docker ps --format 'table {{.Names}}\t{{.Image}}\t{{.Ports}}\t{{.Status}}'
+          echo "=== SECTION ch9-curl-noport ==="
+          curl -m 3 http://localhost:3000; echo "exit=$?"
+          echo "=== SECTION ch9-curl-logs-noport ==="
+          docker logs nop
+          echo "=== SECTION ch9-rm-noport ==="
+          docker stop nop
+          docker rm nop
+          echo "=== SECTION ch9-ps-empty ==="
+          docker ps --format 'table {{.Names}}\t{{.Image}}\t{{.Ports}}\t{{.Status}}'
+          echo "=== SECTION ch9-ps-empty-done ==="
