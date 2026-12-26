@@ -1,0 +1,88 @@
+name: docker2-lab2
+on:
+  workflow_dispatch:
+jobs:
+  lab:
+    runs-on: ubuntu-latest
+    steps:
+      - name: "setup the app and the Dockerfile"
+        run: |
+          mkdir -p app
+          cd app
+          cat > package.json <<'JSON'
+          {"name":"my-api","version":"1.0.0","main":"app.js"}
+          JSON
+          cat > app.js <<'JS'
+          const http = require("http");
+          const port = 3000;
+          http.createServer((req, res) => {
+            res.writeHead(200, {"Content-Type": "text/plain"});
+            res.end("hello from my image\n");
+          }).listen(port, () => console.log("listening on " + port));
+          JS
+          cat > Dockerfile <<'DOCKER'
+          FROM node:20-alpine
+          WORKDIR /app
+          COPY package.json .
+          RUN npm install
+          COPY app.js .
+          EXPOSE 3000
+          CMD ["node", "app.js"]
+          DOCKER
+          echo "=== SECTION ch8-dockerfile ==="
+          cat -n Dockerfile
+          echo "=== SECTION ch8-build ==="
+          docker build -t my-api:1.0 .
+      - name: "ch7 CMD and EXPOSE"
+        run: |
+          echo "=== SECTION ch7-cmd ==="
+          docker image inspect my-api:1.0 --format '{{json .Config.Cmd}}'
+          echo "=== SECTION ch7-expose ==="
+          docker image inspect my-api:1.0 --format '{{json .Config.ExposedPorts}}'
+          echo "=== SECTION ch7-cmd-runs ==="
+          docker run -d --name defaultcmd my-api:1.0
+          sleep 3
+          docker logs defaultcmd
+          docker stop defaultcmd
+          docker rm defaultcmd
+          echo "=== SECTION ch7-expose-is-not-published ==="
+          docker run -d --name noport my-api:1.0
+          sleep 3
+          curl -s -m 3 http://localhost:3000 || echo "connection refused: nothing is published"
+          docker stop noport
+          docker rm noport
+      - name: "ch9 run it and reach it"
+        run: |
+          echo "=== SECTION ch9-run-detached ==="
+          docker run -d --name api -p 3000:3000 my-api:1.0
+          sleep 3
+          echo "=== SECTION ch9-ps ==="
+          docker ps --format 'table {{.Names}}\t{{.Image}}\t{{.Ports}}\t{{.Status}}'
+          echo "=== SECTION ch9-curl ==="
+          curl -s http://localhost:3000
+          echo "=== SECTION ch9-logs ==="
+          docker logs api
+          echo "=== SECTION ch9-stop ==="
+          docker stop api
+          docker rm api
+      - name: "ch10 what not to put in it"
+        run: |
+          cd app
+          echo "=== SECTION ch10-context-before ==="
+          head -c 20000000 /dev/urandom > junk.bin
+          printf 'API_KEY=not-a-real-key\n' > .env
+          docker build -t my-api:2.0 .
+          echo "=== SECTION ch10-dockerignore ==="
+          cat > .dockerignore <<'IGNORE'
+          node_modules
+          junk.bin
+          .env
+          Dockerfile
+          IGNORE
+          cat .dockerignore
+          echo "=== SECTION ch10-context-after ==="
+          docker build -t my-api:2.1 .
+          echo "=== SECTION ch10-sizes ==="
+          docker images my-api
+          echo "=== SECTION ch10-what-landed ==="
+          docker run --rm my-api:2.1 ls -a /app
