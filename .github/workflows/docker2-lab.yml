@@ -59,8 +59,10 @@ jobs:
           docker run --rm my-api:1.0 ls /
       - name: "ch5 RUN"
         run: |
-          echo "=== SECTION ch5-node-modules ==="
-          docker run --rm my-api:1.0 ls -a /app/node_modules
+          echo "=== SECTION ch5-what-run-wrote ==="
+          docker run --rm my-api:1.0 ls -a /app
+          echo "=== SECTION ch5-package-lock ==="
+          docker run --rm my-api:1.0 cat /app/package-lock.json
           echo "=== SECTION ch5-history-notrunc ==="
           docker history --no-trunc --format '{{.Size}}  {{.CreatedBy}}' my-api:1.0 | head -8
       - name: "ch6 layers and cache"
