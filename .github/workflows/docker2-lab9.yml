@@ -1,0 +1,66 @@
+name: docker2-lab9
+on:
+  workflow_dispatch:
+jobs:
+  lab:
+    runs-on: ubuntu-latest
+    steps:
+      - name: "setup: two files, the Dockerfile names one"
+        run: |
+          mkdir -p app
+          cd app
+          cat > package.json <<'JSON'
+          {"name":"my-api","version":"1.0.0","main":"app.js"}
+          JSON
+          printf 'module.exports = "version two";\n' > message.js
+          cat > app.js <<'JS'
+          const http = require("http");
+          const message = require("./message");
+          http.createServer((req, res) => {
+            res.writeHead(200, {"Content-Type": "text/plain"});
+            res.end(message + "\n");
+          }).listen(3000, () => console.log("listening on 3000"));
+          JS
+          cat > Dockerfile <<'DOCKER'
+          FROM node:20-alpine
+          WORKDIR /app
+          COPY package.json .
+          RUN npm install
+          COPY app.js .
+          CMD ["node", "app.js"]
+          DOCKER
+          echo "=== SECTION fx-dockerfile ==="
+          cat -n Dockerfile
+          echo "=== SECTION fx-folder ==="
+          ls -l
+      - name: "build, then look inside the image"
+        run: |
+          cd app
+          echo "=== SECTION fx-build1 ==="
+          docker build -t my-api:one . 2>&1 | tail -18
+          echo "=== SECTION fx-image ==="
+          docker run --rm my-api:one ls /app
+          echo "=== SECTION fx-run1 ==="
+          docker run --rm my-api:one node app.js 2>&1 | head -6; echo "exit=$?"
+      - name: "the fix: copy the folder, after the install"
+        run: |
+          cd app
+          cat > Dockerfile <<'DOCKER'
+          FROM node:20-alpine
+          WORKDIR /app
+          COPY package.json .
+          RUN npm install
+          COPY . .
+          CMD ["node", "app.js"]
+          DOCKER
+          echo "=== SECTION fx-fix ==="
+          cat -n Dockerfile
+          echo "=== SECTION fx-build2 ==="
+          docker build -t my-api:two . 2>&1 | tail -16
+          echo "=== SECTION fx-image2 ==="
+          docker run --rm my-api:two ls /app
+          echo "=== SECTION fx-run2 ==="
+          docker run --rm -d --name two my-api:two
+          sleep 3
+          docker exec two wget -qO- http://localhost:3000
+          docker stop two >/dev/null
