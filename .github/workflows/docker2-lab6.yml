@@ -1,0 +1,77 @@
+name: docker2-lab6
+on:
+  workflow_dispatch:
+jobs:
+  lab:
+    runs-on: ubuntu-latest
+    steps:
+      - name: "setup app, Dockerfile in the order people write it"
+        run: |
+          mkdir -p app
+          cd app
+          cat > package.json <<'JSON'
+          {"name":"my-api","version":"1.0.0","main":"app.js","dependencies":{"express":"^4.19.2"}}
+          JSON
+          cat > app.js <<'JS'
+          const express = require("express");
+          const app = express();
+          app.get("/", (req, res) => res.send("version one\n"));
+          app.listen(3000, () => console.log("listening on 3000"));
+          JS
+          cat > Dockerfile <<'DOCKER'
+          FROM node:20-alpine
+          WORKDIR /app
+          COPY . .
+          RUN npm install
+          CMD ["node", "app.js"]
+          DOCKER
+          echo "=== SECTION co-dockerfile ==="
+          cat -n Dockerfile
+          echo "=== SECTION co-files ==="
+          ls -l
+      - name: "build one, run it"
+        run: |
+          cd app
+          echo "=== SECTION co-build1 ==="
+          docker build -t my-api:1 . 2>&1 | tail -14
+          echo "=== SECTION co-run1 ==="
+          docker run --rm -d --name v1 my-api:1
+          sleep 4
+          docker exec v1 wget -qO- http://localhost:3000 || true
+          docker stop v1 >/dev/null
+      - name: "change one file and build again"
+        run: |
+          cd app
+          sed -i 's/version one/version two/' app.js
+          echo "=== SECTION co-changed ==="
+          grep send app.js
+          echo "=== SECTION co-build2 ==="
+          docker build -t my-api:2 . 2>&1 | tail -20
+          echo "=== SECTION co-run2 ==="
+          docker run --rm -d --name v2 my-api:2
+          sleep 4
+          docker exec v2 wget -qO- http://localhost:3000 || true
+          docker stop v2 >/dev/null
+          echo "=== SECTION co-history2 ==="
+          docker history my-api:2 | head -8
+      - name: "the order that keeps the install cached and still ships the change"
+        run: |
+          cd app
+          cat > Dockerfile <<'DOCKER'
+          FROM node:20-alpine
+          WORKDIR /app
+          COPY package.json .
+          RUN npm install
+          COPY app.js .
+          CMD ["node", "app.js"]
+          DOCKER
+          sed -i 's/version two/version three/' app.js
+          echo "=== SECTION co-build3 ==="
+          docker build -t my-api:3 . 2>&1 | tail -20
+          echo "=== SECTION co-run3 ==="
+          docker run --rm -d --name v3 my-api:3
+          sleep 4
+          docker exec v3 wget -qO- http://localhost:3000 || true
+          docker stop v3 >/dev/null
+          echo "=== SECTION co-history3 ==="
+          docker history my-api:3 | head -8
