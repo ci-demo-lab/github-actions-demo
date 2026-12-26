@@ -1,0 +1,78 @@
+name: docker2-lab7
+on:
+  workflow_dispatch:
+jobs:
+  lab:
+    runs-on: ubuntu-latest
+    steps:
+      - name: "setup: two source files, Dockerfile copies one of them"
+        run: |
+          mkdir -p app
+          cd app
+          cat > package.json <<'JSON'
+          {"name":"my-api","version":"1.0.0","main":"app.js"}
+          JSON
+          printf 'module.exports = "version one";\n' > message.js
+          cat > app.js <<'JS'
+          const http = require("http");
+          const message = require("./message");
+          http.createServer((req, res) => {
+            res.writeHead(200, {"Content-Type": "text/plain"});
+            res.end(message + "\n");
+          }).listen(3000, () => console.log("listening on 3000"));
+          JS
+          cat > Dockerfile <<'DOCKER'
+          FROM node:20-alpine
+          WORKDIR /app
+          COPY package.json .
+          RUN npm install
+          COPY app.js .
+          CMD ["node", "app.js"]
+          DOCKER
+          echo "=== SECTION fx-dockerfile ==="
+          cat -n Dockerfile
+          echo "=== SECTION fx-files ==="
+          ls -l
+      - name: "build and run"
+        run: |
+          cd app
+          echo "=== SECTION fx-build1 ==="
+          docker build -t my-api:one . 2>&1 | tail -16
+          echo "=== SECTION fx-run1 ==="
+          docker run --rm -d --name one my-api:one
+          sleep 3
+          docker exec one wget -qO- http://localhost:3000
+          docker stop one >/dev/null
+      - name: "change the other file and build again"
+        run: |
+          cd app
+          printf 'module.exports = "version two";\n' > message.js
+          echo "=== SECTION fx-changed ==="
+          cat message.js
+          echo "=== SECTION fx-build2 ==="
+          docker build -t my-api:two . 2>&1 | tail -16
+          echo "=== SECTION fx-run2 ==="
+          docker run --rm -d --name two my-api:two
+          sleep 3
+          docker exec two wget -qO- http://localhost:3000
+          echo "=== SECTION fx-inside ==="
+          docker exec two cat /app/message.js
+          docker stop two >/dev/null
+      - name: "the fix: copy the folder, after the install"
+        run: |
+          cd app
+          cat > Dockerfile <<'DOCKER'
+          FROM node:20-alpine
+          WORKDIR /app
+          COPY package.json .
+          RUN npm install
+          COPY . .
+          CMD ["node", "app.js"]
+          DOCKER
+          echo "=== SECTION fx-build3 ==="
+          docker build -t my-api:three . 2>&1 | tail -18
+          echo "=== SECTION fx-run3 ==="
+          docker run --rm -d --name three my-api:three
+          sleep 3
+          docker exec three wget -qO- http://localhost:3000
+          docker stop three >/dev/null
