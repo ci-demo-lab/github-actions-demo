@@ -1,0 +1,49 @@
+name: sshd demo 5
+on:
+  workflow_dispatch:
+jobs:
+  demo:
+    runs-on: ubuntu-latest
+    steps:
+      - name: start key-only sshd container on host network
+        run: |
+          sudo docker rm -f srv || true
+          sudo docker run -d --name srv --network host \
+            -e PUID=1000 -e PGID=1000 \
+            -e USER_NAME=deploy -e USER_PASSWORD=demopass123 \
+            -e PASSWORD_ACCESS=false -e SUDO_ACCESS=false \
+            linuxserver/openssh-server:latest
+          sleep 12
+          sudo docker ps --format '{{.Names}} {{.Status}}'
+          sudo docker exec srv grep -i '^PasswordAuthentication' /config/sshd/sshd_config
+          ss -ltn | grep 2222 || true
+          echo "127.0.0.1 demo-server" | sudo tee -a /etc/hosts
+      - name: real ssh flow
+        run: |
+          mkdir -p ~/.ssh && chmod 700 ~/.ssh
+          printf 'Host demo-server\n  Port 2222\n  StrictHostKeyChecking no\n  UserKnownHostsFile /dev/null\n' > ~/.ssh/config
+          chmod 600 ~/.ssh/config
+          ssh-keygen -t ed25519 -N '' -f ~/.ssh/id_ed25519 -q
+          echo "=== A: ssh before the key is on the list ==="
+          ssh deploy@demo-server true 2>&1 || true
+          echo "=== B: allow the password once, then ssh-copy-id ==="
+          sudo docker exec srv sed -i 's/^PasswordAuthentication no/PasswordAuthentication yes/' /config/sshd/sshd_config
+          sudo docker exec srv pkill -HUP sshd || true
+          sleep 2
+          sudo docker exec srv grep -i '^PasswordAuthentication' /config/sshd/sshd_config
+          sudo apt-get install -y expect >/dev/null 2>&1
+          expect <<'EOS'
+          set timeout 40
+          spawn ssh-copy-id -i $env(HOME)/.ssh/id_ed25519.pub deploy@demo-server
+          expect {
+            -re "(?i)password" { send "demopass123\r"; exp_continue }
+            eof
+          }
+          EOS
+          echo "=== C: key-only again, ssh with the key ==="
+          sudo docker exec srv sed -i 's/^PasswordAuthentication yes/PasswordAuthentication no/' /config/sshd/sshd_config
+          sudo docker exec srv pkill -HUP sshd || true
+          sleep 2
+          sudo docker exec srv grep -i '^PasswordAuthentication' /config/sshd/sshd_config
+          ssh deploy@demo-server 'whoami; echo LOGIN-OK' 2>&1 || true
+          echo "=== DONE ==="
