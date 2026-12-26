@@ -1,0 +1,42 @@
+name: sshd-demo3
+on: [push, workflow_dispatch]
+jobs:
+  demo:
+    runs-on: ubuntu-latest
+    steps:
+      - name: free-port
+        run: |
+          sudo systemctl stop ssh 2>/dev/null || true
+          sudo pkill -x sshd || true
+          sleep 2
+          (ss -ltn | grep -q ':22 ') && echo "PORT22-BUSY" || echo "PORT22-FREE"
+      - name: server
+        run: |
+          sudo sh -c 'echo "127.0.0.1 demo-server" >> /etc/hosts'
+          docker run -d --name srv -p 22:22 -e PASSWORD_ACCESS=true -e USER_PASSWORD=demo-pass-1234 -e USER_NAME=deploy linuxserver/openssh-server:latest
+          for i in $(seq 1 60); do (echo > /dev/tcp/127.0.0.1/22) >/dev/null 2>&1 && break; sleep 2; done
+          docker ps --format '{{.Names}} {{.Status}} {{.Ports}}'
+          echo SERVER-READY
+      - name: key
+        run: |
+          ssh-keygen -t ed25519 -N '' -f $HOME/.ssh/id_ed25519 -q
+          echo KEY-MADE
+      - name: denied
+        run: |
+          ssh -o StrictHostKeyChecking=no -o BatchMode=yes deploy@demo-server true || echo "exit=$?"
+      - name: copy
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq expect >/dev/null
+          cat > /tmp/c.exp <<'EOS'
+          set timeout 90
+          spawn ssh-copy-id -o StrictHostKeyChecking=no deploy@demo-server
+          expect {
+            -re {password:} { send "demo-pass-1234\r"; exp_continue }
+            eof
+          }
+          EOS
+          expect -f /tmp/c.exp
+      - name: works
+        run: |
+          ssh -o StrictHostKeyChecking=no deploy@demo-server 'whoami; echo LOGIN-OK'
