@@ -1,0 +1,63 @@
+name: docker2-lab3
+on:
+  workflow_dispatch:
+jobs:
+  lab:
+    runs-on: ubuntu-latest
+    steps:
+      - name: "setup the app with COPY dot dot"
+        run: |
+          mkdir -p app
+          cd app
+          cat > package.json <<'JSON'
+          {"name":"my-api","version":"1.0.0","main":"app.js"}
+          JSON
+          cat > app.js <<'JS'
+          const http = require("http");
+          const port = 3000;
+          http.createServer((req, res) => {
+            res.writeHead(200, {"Content-Type": "text/plain"});
+            res.end("hello from my image\n");
+          }).listen(port, () => console.log("listening on " + port));
+          JS
+          cat > Dockerfile <<'DOCKER'
+          FROM node:20-alpine
+          WORKDIR /app
+          COPY package.json .
+          RUN npm install
+          COPY . .
+          EXPOSE 3000
+          CMD ["node", "app.js"]
+          DOCKER
+          echo "=== SECTION ch10-dockerfile ==="
+          cat -n Dockerfile
+          head -c 20000000 /dev/urandom > junk.bin
+          printf 'API_KEY=not-a-real-key\n' > .env
+          echo "=== SECTION ch10-folder ==="
+          ls -lh junk.bin .env app.js package.json
+      - name: "ch10 build with no dockerignore"
+        run: |
+          cd app
+          echo "=== SECTION ch10-context-before ==="
+          docker build -t my-api:3.0 .
+          echo "=== SECTION ch10-what-landed-before ==="
+          docker run --rm my-api:3.0 ls -a /app
+          echo "=== SECTION ch10-env-inside ==="
+          docker run --rm my-api:3.0 cat /app/.env
+      - name: "ch10 add dockerignore and build again"
+        run: |
+          cd app
+          echo "=== SECTION ch10-dockerignore ==="
+          cat > .dockerignore <<'IGNORE'
+          node_modules
+          junk.bin
+          .env
+          Dockerfile
+          IGNORE
+          cat .dockerignore
+          echo "=== SECTION ch10-context-after ==="
+          docker build -t my-api:3.1 .
+          echo "=== SECTION ch10-what-landed-after ==="
+          docker run --rm my-api:3.1 ls -a /app
+          echo "=== SECTION ch10-sizes ==="
+          docker images my-api
