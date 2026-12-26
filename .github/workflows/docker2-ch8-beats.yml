@@ -1,0 +1,43 @@
+name: docker2-ch8-beats
+on:
+  workflow_dispatch:
+jobs:
+  beats:
+    runs-on: ubuntu-latest
+    steps:
+      - name: "C8 the app and the Dockerfile, exactly as the video writes them"
+        run: |
+          mkdir -p app
+          cd app
+          cat > package.json <<'JSON'
+          {"name":"my-api","version":"1.0.0","main":"app.js"}
+          JSON
+          cat > app.js <<'JS'
+          const http = require("http");
+          const port = 3000;
+          http.createServer((req, res) => {
+            res.writeHead(200, {"Content-Type": "text/plain"});
+            res.end("hello from my image\n");
+          }).listen(port, () => console.log("listening on " + port));
+          JS
+          cat > Dockerfile <<'DOCKER'
+          FROM node:20-alpine
+          WORKDIR /app
+          COPY package.json .
+          RUN npm install
+          COPY app.js .
+          EXPOSE 3000
+          CMD ["node", "app.js"]
+          DOCKER
+          echo "--- the file we are about to build ---"
+          cat -n Dockerfile
+      - name: "C8 build it, tagged"
+        run: |
+          cd app
+          docker build -t my-api:1.0 .
+      - name: "C8 what came out"
+        run: |
+          docker images my-api
+      - name: "C8 the layers, newest first"
+        run: |
+          docker history my-api:1.0
