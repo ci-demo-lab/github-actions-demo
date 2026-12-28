@@ -1,0 +1,97 @@
+name: docker3-lab4
+on:
+  workflow_dispatch:
+jobs:
+  lab:
+    runs-on: ubuntu-latest
+    steps:
+      - name: "build the image"
+        run: |
+          mkdir -p app && cd app
+          cat > package.json <<'JSON'
+          {"name":"my-api","version":"1.0.0","main":"app.js"}
+          JSON
+          cat > app.js <<'JS'
+          const http = require("http");
+          const port = 3000;
+          http.createServer((req, res) => {
+            res.writeHead(200, {"Content-Type": "text/plain"});
+            res.end("hello from my image\n");
+          }).listen(port, () => console.log("listening on " + port));
+          JS
+          cat > Dockerfile <<'DOCKER'
+          FROM node:20-alpine
+          WORKDIR /app
+          COPY package.json .
+          RUN npm install
+          COPY app.js .
+          EXPOSE 3000
+          CMD ["node", "app.js"]
+          DOCKER
+          docker build -t my-api:1.0 .
+      - name: "C4 exec inside"
+        run: |
+          set +e
+          docker run -d --name api -p 8080:3000 my-api:1.0 > /dev/null
+          sleep 2
+          echo "=== inside: docker exec api sh ==="
+          docker exec api sh -c 'pwd; ls; ps -o pid,comm; hostname; cat /etc/os-release | head -2'
+          echo "=== the same questions on the host ==="
+          pwd
+          hostname
+          uname -sr
+          ps aux | head -4
+          echo "=== docker top api ==="
+          docker top api
+          echo "=== exec into a stopped container ==="
+          docker stop api > /dev/null
+          docker exec api sh -c 'pwd'
+          echo "docker exec exit: $?"
+          docker start api > /dev/null
+      - name: "C5 configuration"
+        run: |
+          set +e
+          echo "=== one image, two values ==="
+          docker run --rm -e GREETING=hello node:20-alpine node -e 'console.log(process.env.GREETING)'
+          docker run --rm -e GREETING=salam node:20-alpine node -e 'console.log(process.env.GREETING)'
+          echo "=== the same from a file ==="
+          printf 'GREETING=from the file\n' > /tmp/app.env
+          cat /tmp/app.env
+          docker run --rm --env-file /tmp/app.env node:20-alpine node -e 'console.log(process.env.GREETING)'
+          echo "=== and with nothing set ==="
+          docker run --rm node:20-alpine node -e 'console.log(process.env.GREETING)'
+          echo "node exit: $?"
+          echo "=== what the image itself records ==="
+          docker image inspect my-api:1.0 --format '{{json .Config.Env}}'
+      - name: "C6 stop start restart"
+        run: |
+          set +e
+          docker run -d --name api -p 8080:3000 my-api:1.0 > /dev/null
+          sleep 2
+          echo "=== before ==="
+          docker ps --format '{{.Names}}  {{.Status}}'
+          echo "=== stop it, timed ==="
+          time docker stop api
+          docker ps -a --format '{{.Names}}  {{.Status}}  {{.RunningFor}}'
+          echo "=== start it again ==="
+          docker start api
+          sleep 2
+          docker ps --format '{{.Names}}  {{.Status}}'
+          echo "=== every line it has ever logged, with times ==="
+          docker logs -t api
+          echo "=== restart ==="
+          docker restart api > /dev/null
+          sleep 2
+          docker logs -t api | tail -3
+      - name: "C7 a limit that is real"
+        run: |
+          set +e
+          echo "=== 32 megabytes, and a process that keeps asking for more ==="
+          docker run --name hungry --memory=32m node:20-alpine node -e 'const a=[];for(;;)a.push(Buffer.alloc(1024*1024))'
+          echo "docker run exit: $?"
+          echo "=== what docker recorded about how it died ==="
+          docker inspect hungry --format 'OOMKilled={{.State.OOMKilled}} exit={{.State.ExitCode}}'
+          docker ps -a --filter name=hungry --format '{{.Names}}  {{.Status}}'
+          echo "=== the same program with no limit ==="
+          docker run --rm --name free --memory=512m node:20-alpine node -e 'const a=[];for(let i=0;i<50;i++)a.push(Buffer.alloc(1024*1024)); console.log("allocated 50MB and still running")'
+          echo "docker run exit: $?"
