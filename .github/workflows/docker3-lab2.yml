@@ -1,0 +1,88 @@
+name: docker3-lab2
+on:
+  workflow_dispatch:
+jobs:
+  lab:
+    runs-on: ubuntu-latest
+    steps:
+      - name: "C0 the image the whole video uses"
+        run: |
+          mkdir -p app && cd app
+          cat > package.json <<'JSON'
+          {"name":"my-api","version":"1.0.0","main":"app.js"}
+          JSON
+          cat > app.js <<'JS'
+          const http = require("http");
+          const port = 3000;
+          http.createServer((req, res) => {
+            res.writeHead(200, {"Content-Type": "text/plain"});
+            res.end("hello from my image\n");
+          }).listen(port, () => console.log("listening on " + port));
+          JS
+          cat > Dockerfile <<'DOCKER'
+          FROM node:20-alpine
+          WORKDIR /app
+          COPY package.json .
+          RUN npm install
+          COPY app.js .
+          EXPOSE 3000
+          CMD ["node", "app.js"]
+          DOCKER
+          docker build -t my-api:1.0 .
+          docker images my-api
+      - name: "C1 the command that does not come back"
+        run: |
+          echo "=== C1a the same image in the foreground ==="
+          docker run --rm --name fg my-api:1.0 > /tmp/fg.log 2>&1 &
+          sleep 4
+          echo "four seconds later, is the prompt back? no - the container is still running:"
+          docker ps --filter name=fg --format '{{.Names}}  {{.Status}}'
+          docker stop fg > /dev/null
+          wait || true
+          echo "=== what it printed while it held the terminal ==="
+          cat /tmp/fg.log
+          echo "=== C1b the same image, detached ==="
+          docker run -d --name api -p 8080:3000 my-api:1.0
+          echo "=== C1c ps, straight after ==="
+          docker ps
+      - name: "C2 reaching it from outside"
+        run: |
+          sleep 2
+          echo "=== C2a what docker says about the ports ==="
+          docker port api
+          echo "=== C2b from the host ==="
+          curl -s localhost:8080/; echo "curl exit: $?"
+          echo "=== C2c the mapping pointing at the wrong container port ==="
+          docker run -d --name wrong -p 8081:80 my-api:1.0
+          sleep 2
+          curl -s -m 3 localhost:8081/; echo "curl exit: $?"
+          docker logs wrong 2>&1 | tail -3
+          echo "=== C2d nothing published on the container's own port ==="
+          curl -s -m 3 localhost:3000/; echo "curl exit: $?"
+      - name: "C3 reading what it says"
+        run: |
+          echo "=== C3a everything the container has said ==="
+          docker logs api
+          echo "=== C3b the last line only ==="
+          docker logs --tail 1 api
+          echo "=== C3c with timestamps ==="
+          docker logs -t api
+          echo "=== C3d a container that died on its own command ==="
+          docker run --name crash my-api:1.0 node nope.js; echo "docker run exit: $?"
+          docker ps -a --filter name=crash
+          echo "=== C3e why it died ==="
+          docker logs crash
+      - name: "C4 getting inside"
+        run: |
+          echo "=== C4a inside ==="
+          docker exec api sh -c 'pwd; ls; ps -o pid,comm; hostname; cat /etc/os-release | head -2'
+          echo "=== C4b the same questions outside ==="
+          pwd; hostname; uname -sr; ps aux | head -4
+          echo "=== C4c docker top, the same processes from outside ==="
+          docker top api
+      - name: "C4d what exec cannot do"
+        run: |
+          docker stop api > /dev/null
+          echo "=== C4d exec into a stopped container ==="
+          docker exec api sh -c 'pwd'; echo "docker exec exit: $?"
+          docker start api > /dev/null
