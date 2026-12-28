@@ -1,0 +1,93 @@
+name: docker3-lab5
+on:
+  workflow_dispatch:
+jobs:
+  lab:
+    runs-on: ubuntu-latest
+    steps:
+      - name: "build the image"
+        run: |
+          mkdir -p app && cd app
+          cat > package.json <<'JSON'
+          {"name":"my-api","version":"1.0.0","main":"app.js"}
+          JSON
+          cat > app.js <<'JS'
+          const http = require("http");
+          const port = 3000;
+          http.createServer((req, res) => {
+            res.writeHead(200, {"Content-Type": "text/plain"});
+            res.end("hello from my image\n");
+          }).listen(port, () => console.log("listening on " + port));
+          JS
+          cat > Dockerfile <<'DOCKER'
+          FROM node:20-alpine
+          WORKDIR /app
+          COPY package.json .
+          RUN npm install
+          COPY app.js .
+          EXPOSE 3000
+          CMD ["node", "app.js"]
+          DOCKER
+          docker build -t my-api:1.0 .
+      - name: "C8 running is not ready"
+        run: |
+          set +e
+          echo "=== a container whose health check cannot reach the app ==="
+          docker run -d --name sick --health-cmd "wget -qO- http://localhost:9999/ || exit 1" --health-interval=2s --health-retries=2 --health-timeout=1s my-api:1.0 > /dev/null
+          sleep 9
+          docker ps --format '{{.Names}}  {{.Status}}'
+          echo "=== what the check itself said ==="
+          docker inspect sick --format '{{json .State.Health}}'
+          echo "=== the same app, checked on the port it listens on ==="
+          docker run -d --name well --health-cmd "wget -qO- http://localhost:3000/ || exit 1" --health-interval=2s --health-retries=2 --health-timeout=1s my-api:1.0 > /dev/null
+          sleep 7
+          docker ps --format '{{.Names}}  {{.Status}}'
+      - name: "C9 cleaning up"
+        run: |
+          set +e
+          docker run -d --name one my-api:1.0 > /dev/null
+          docker run -d --name two my-api:1.0 > /dev/null
+          sleep 2
+          echo "=== what is taking the space ==="
+          docker system df
+          echo "=== removing a container that is still running ==="
+          docker rm one
+          echo "docker rm exit: $?"
+          echo "=== removing an image a container still uses ==="
+          docker rmi my-api:1.0
+          echo "docker rmi exit: $?"
+          echo "=== stop and remove by hand ==="
+          docker stop one two > /dev/null
+          docker rm one two
+          echo "=== what prune would take, and what it takes ==="
+          docker container prune -f
+          docker image prune -a -f
+          echo "=== after ==="
+          docker system df
+          docker ps -a
+      - name: "C10 the whole loop, once"
+        run: |
+          set +e
+          docker build -t my-api:1.0 /home/runner/work/github-actions-demo/github-actions-demo/app > /dev/null 2>&1
+          echo "=== 1 pull or build ==="
+          docker images my-api
+          echo "=== 2 run it, named, published, detached ==="
+          docker run -d --name loop -p 9090:3000 my-api:1.0
+          sleep 2
+          echo "=== 3 reach it ==="
+          curl -s localhost:9090/
+          echo "=== 4 read it ==="
+          docker logs loop
+          echo "=== 5 get inside ==="
+          docker exec loop sh -c 'ls; echo written-by-hand > /app/note.txt; cat /app/note.txt'
+          echo "=== 6 stop and remove the container ==="
+          docker stop loop > /dev/null
+          docker rm loop
+          echo "=== 7 the container is gone; was the file ever really in it? ==="
+          docker run --rm my-api:1.0 ls
+          echo "=== 8 the same file, on a volume that outlives the container ==="
+          docker volume create notes > /dev/null
+          docker run --rm -v notes:/data alpine sh -c 'echo kept > /data/note.txt; ls /data'
+          docker run --rm -v notes:/data alpine sh -c 'cat /data/note.txt'
+          echo "=== 9 and where the disk stands ==="
+          docker system df
